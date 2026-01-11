@@ -3,26 +3,20 @@ bench = false
 name = "nu_plugin_kdl"
 
 [dependencies]
-kdl = "4.6.0"
-miette = "5.10.0"
-
-[dependencies.nu-plugin]
-path = ""
-version = "0.83.2"
-
-[dependencies.nu-protocol]
-features = ["plugin"]
-path = ""
-version = "0.83.2"
+kdl = "6.5.0"
+miette = "7.6.0"
+nu-plugin = "0.109.1"
+nu-protocol = { features = ["plugin"], version = "0.109.1" }
 
 [lib]
 bench = false
 
 [package]
-authors = ["@amtoine"]
+authors = ["@abdelkadous"]
 description = "Add support for the KDL data format to Nushell."
 edition = "2021"
 license = "GPLv3"
 name = "nu_plugin_kdl"
 repository = "https://github.com/amtoine/nu_plugin_kdl"
-version = "0.83.2"
+version = "0.109.1"
+rust-version = "1.92.0"

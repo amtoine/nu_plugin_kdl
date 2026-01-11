@@ -1,77 +1,99 @@
 mod from;
 mod to;
 
-use nu_plugin::{EvaluatedCall, LabeledError, Plugin};
-use nu_protocol::{Category, PluginExample, PluginSignature, Type, Value};
+use std::str::FromStr;
+
+use nu_plugin::{EngineInterface, EvaluatedCall, Plugin, PluginCommand, SimplePluginCommand};
+use nu_protocol::{LabeledError, Signature, Type, Value};
 
 use kdl::KdlDocument;
 
 pub struct KDL;
 
 impl KDL {
-    pub fn from(&self, _call: &EvaluatedCall, input: &Value) -> Result<Value, LabeledError> {
-        let doc = match input
-            .as_string()
-            .expect("input is not a string")
-            .parse::<KdlDocument>()
-        {
-            Ok(document) => document,
-            Err(err) => {
-                return Err(LabeledError {
-                    label: err.label.unwrap_or("invalid format").to_string(),
-                    msg: err.help.unwrap_or("input to `kdl from` has invalid KDL format").to_string(),
-                    span: None,
-                })
-            }
-        };
-
-        Ok(from::parse_document(&doc))
-    }
-
     pub fn to(&self, call: &EvaluatedCall, input: &Value) -> Result<Value, LabeledError> {
         let document = to::build_document(input)?;
         Ok(Value::string(document.to_string(), call.head))
     }
 }
 
+/// plugin commands
+struct From;
+struct To;
+
 impl Plugin for KDL {
-    fn signature(&self) -> Vec<PluginSignature> {
-        vec![
-            PluginSignature::build("from kdl")
-                .usage("TODO")
-                .input_output_type(Type::String, Type::Record(vec![]))
-                .plugin_examples(vec![PluginExample {
-                    example: "open foo.kdl | from kdl".into(),
-                    description: "TODO".into(),
-                    result: None,
-                }])
-                .category(Category::Experimental),
-            PluginSignature::build("to kdl")
-                .usage("TODO")
-                .input_output_type(Type::Record(vec![]), Type::String)
-                .plugin_examples(vec![PluginExample {
-                    example: "{foo: [1, 2, 3]} | to kdl".into(),
-                    description: "TODO".into(),
-                    result: None,
-                }])
-                .category(Category::Experimental),
-        ]
+    fn version(&self) -> String {
+        "0.109.1".to_string()
+    }
+
+    fn commands(&self) -> Vec<Box<dyn nu_plugin::PluginCommand<Plugin = Self>>> {
+        vec![Box::new(From), Box::new(To)]
+    }
+}
+
+impl SimplePluginCommand for From {
+    type Plugin = KDL;
+
+    fn name(&self) -> &str {
+        "from kdl"
+    }
+
+    fn description(&self) -> &str {
+        "converts a KDL document to a Nushell value"
+    }
+
+    fn signature(&self) -> Signature {
+        Signature::build(PluginCommand::name(self)).input_output_type(Type::String, Type::String)
     }
 
     fn run(
-        &mut self,
-        name: &str,
+        &self,
+        _: &KDL,
+        _: &EngineInterface,
+        _: &EvaluatedCall,
+        input: &Value,
+    ) -> Result<Value, LabeledError> {
+        let doc = match input.get_type() {
+            nu_protocol::Type::String => KdlDocument::from_str(input.as_str().unwrap()),
+            _ => {
+                return Err(LabeledError {
+                    msg: "input to `kdl from` has invalid KDL format".to_string(),
+                    labels: vec![].into(),
+                    code: None,
+                    url: None,
+                    help: None,
+                    inner: Box::new(vec![]),
+                })
+            }
+        };
+
+        Ok(from::parse_document(&doc.unwrap()))
+    }
+}
+
+impl SimplePluginCommand for To {
+    type Plugin = KDL;
+
+    fn name(&self) -> &str {
+        "to kdl"
+    }
+
+    fn description(&self) -> &str {
+        "converts a Nushell value to a KDL document"
+    }
+
+    fn signature(&self) -> Signature {
+        Signature::build(PluginCommand::name(self)).input_output_type(Type::Any, Type::String)
+    }
+
+    fn run(
+        &self,
+        _: &KDL,
+        _: &EngineInterface,
         call: &EvaluatedCall,
         input: &Value,
     ) -> Result<Value, LabeledError> {
-        match name {
-            "from kdl" => self.from(call, input),
-            "to kdl" => self.to(call, input),
-            _ => Err(LabeledError {
-                label: "Plugin call with wrong name signature".into(),
-                msg: "the signature used to call the plugin does not match any name in the plugin signature vector".into(),
-                span: Some(call.head),
-            }),
-        }
+        let document = to::build_document(input)?;
+        Ok(Value::string(document.to_string(), call.head))
     }
 }

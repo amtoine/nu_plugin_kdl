@@ -1,20 +1,13 @@
-use nu_plugin::LabeledError;
-use nu_protocol::{Span, Value};
+use nu_protocol::{LabeledError, Value};
 
-use kdl::{KdlDocument, KdlEntry, KdlNode, KdlValue, KdlIdentifier};
+use kdl::{KdlDocument, KdlEntry, KdlIdentifier, KdlNode, KdlValue};
 use miette::SourceSpan;
 
 fn span(value: &Value) -> Result<SourceSpan, LabeledError> {
-    match value.span() {
-        Ok(Span { start, end, .. }) => Ok(SourceSpan::new(start.into(), (end - start).into())),
-        Err(_) => {
-            return Err(LabeledError {
-                label: "internal error".to_string(),
-                msg: "Nushell value does not have a span".to_string(),
-                span: None,
-            })
-        }
-    }
+    Ok(SourceSpan::new(
+        value.span().start.into(),
+        value.span().end - value.span().start,
+    ))
 }
 
 pub(crate) fn build_document(document: &Value) -> Result<KdlDocument, LabeledError> {
@@ -25,11 +18,13 @@ pub(crate) fn build_document(document: &Value) -> Result<KdlDocument, LabeledErr
     let nodes = doc.nodes_mut();
 
     // TODO: implement the else branch
-    let Value::Record { cols, .. } = document else { todo!() };
+    let Value::Record { val, .. } = document else {
+        todo!()
+    };
 
-    for col in cols {
-        // FIXME: do not unwrap here
-        let node = build_node(col, &document.get_data_by_key(col).unwrap()).unwrap();
+    for (i, col) in (0_i32..).zip(val.iter()) {
+        let node = build_node(col.0, col.1)
+            .unwrap_or(KdlNode::new(KdlIdentifier::from(format!("arg{}", i))));
         nodes.push(node);
     }
 
@@ -43,7 +38,6 @@ fn build_node(name: &str, node: &Value) -> Result<KdlNode, LabeledError> {
 
     kdl_node.set_span(span(node)?);
 
-    kdl_node.clear_entries();
     kdl_node.clear_children();
     let entries = kdl_node.entries_mut();
     match node {
@@ -68,36 +62,44 @@ fn build_entry(entry: &Value) -> Result<KdlEntry, LabeledError> {
     let span = span(entry)?;
 
     let mut entry = match entry {
-        Value::Record { cols, vals, .. } => {
-            if cols.len() != 1 {
+        Value::Record { val, .. } => {
+            if val.len() != 1 {
                 return Err(LabeledError {
-                    label: "invalid input".to_string(),
                     msg: "entry should be either a record with one key".to_string(),
-                    span: entry.span().ok(),
+                    labels: vec![].into(),
+                    code: None,
+                    url: None,
+                    help: None,
+                    inner: Box::new(vec![]),
                 });
             }
 
-            let val = match &vals[0] {
+            let (prop_name, prop_value) = val.iter().next().unwrap();
+            let value = match prop_value {
                 Value::String { val, .. } => KdlValue::String(val.to_string()),
-                Value::Int { val, .. } => KdlValue::Base10(*val),
-                Value::Float { val, .. } => KdlValue::Base10Float(*val),
+                Value::Int { val, .. } => KdlValue::Integer(*val as i128),
+                Value::Float { val, .. } => KdlValue::Float(*val),
                 Value::Bool { val, .. } => KdlValue::Bool(*val),
                 Value::Nothing { .. } => KdlValue::Null,
                 _ => {
                     return Err(LabeledError {
-                        label: "invalid input".to_string(),
                         msg: "value not supported, expected string, int, float, bool or null"
                             .to_string(),
-                        span: vals[0].span().ok(),
+                        labels: vec![].into(),
+                        code: None,
+                        url: None,
+                        help: None,
+                        inner: Box::new(vec![]),
                     });
                 }
             };
 
-            KdlEntry::new_prop(cols[0].clone(), val.clone())
+            // Convert &String to &str for KdlIdentifier
+            KdlEntry::new_prop(prop_name.as_str(), value)
         }
         Value::String { val, .. } => KdlEntry::new(KdlValue::String(val.to_string())),
-        Value::Int { val, .. } => KdlEntry::new(KdlValue::Base10(*val)),
-        Value::Float { val, .. } => KdlEntry::new(KdlValue::Base10Float(*val)),
+        Value::Int { val, .. } => KdlEntry::new(KdlValue::Integer(*val as i128)),
+        Value::Float { val, .. } => KdlEntry::new(KdlValue::Float(*val)),
         Value::Bool { val, .. } => KdlEntry::new(KdlValue::Bool(*val)),
         Value::Nothing { .. } => KdlEntry::new(KdlValue::Null),
         // TODO: default arm
@@ -105,7 +107,7 @@ fn build_entry(entry: &Value) -> Result<KdlEntry, LabeledError> {
     };
 
     entry.set_span(span);
-    entry.set_leading(" ");
+    // entry.set_leading(" ");
 
     Ok(entry)
 }
