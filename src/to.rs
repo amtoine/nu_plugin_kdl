@@ -18,14 +18,23 @@ pub(crate) fn build_document(document: &Value) -> Result<KdlDocument, LabeledErr
     let nodes = doc.nodes_mut();
 
     // TODO: implement the else branch
-    let Value::Record { val, .. } = document else {
-        todo!()
-    };
-
-    for (i, col) in (0_i32..).zip(val.iter()) {
-        let node = build_node(col.0, col.1)
-            .unwrap_or(KdlNode::new(KdlIdentifier::from(format!("arg{}", i))));
-        nodes.push(node);
+    match document {
+        Value::Record { val, .. } => {
+            for (i, col) in (0_i32..).zip(val.iter()) {
+                let node = build_node(col.0, col.1)
+                    .unwrap_or(KdlNode::new(KdlIdentifier::from(format!("arg{}", i))));
+                nodes.push(node);
+            }
+        }
+        Value::List { vals, .. } => {
+            for val in vals {
+                let node = build_node("", val).unwrap_or_else(|_| {
+                    panic!("failed to build node, val: {}", val.to_debug_string())
+                });
+                nodes.push(node);
+            }
+        }
+        _ => todo!(),
     }
 
     Ok(doc)
@@ -81,6 +90,10 @@ fn build_entry(entry: &Value) -> Result<KdlEntry, LabeledError> {
                 Value::Float { val, .. } => KdlValue::Float(*val),
                 Value::Bool { val, .. } => KdlValue::Bool(*val),
                 Value::Nothing { .. } => KdlValue::Null,
+                // Value::Filesize { val, .. } => KdlValue::String(val.to_string()),
+                // Value::Duration { val, .. } => KdlValue::String(val.to_string()),
+                // Value::Date { val, .. } => KdlValue::String(val.to_string()),
+                // Value::CellPath { val, .. } => KdlValue::String(val.to_string()),
                 _ => {
                     return Err(LabeledError {
                         msg: "value not supported, expected string, int, float, bool or null"
